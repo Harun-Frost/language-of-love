@@ -89,6 +89,8 @@ export default function App() {
         <BotanicalStudioScene flowerId={activeItem} />
       )}
 
+      <p className="dedication">Tha gaol agam ort, Ava</p>
+
       <nav className="dot-nav" aria-label="Flowers">
         {FLOWER_DOTS.map((item) => (
           <button
