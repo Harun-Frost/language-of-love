@@ -1,14 +1,7 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LANGUAGES, TOTAL_SENTENCES } from '../data/languages.js';
-
-const STAGES = [
-  { id: 'bud', label: 'bud', startSec: 0.0 },
-  { id: 'stem', label: 'stem', startSec: 4.0 },
-  { id: 'bloom', label: 'bloom', startSec: 7.0 },
-  { id: 'quote', label: 'quote', startSec: 17.5 },
-];
 
 const COLS = 6;
 const ROWS = 20;
@@ -517,41 +510,18 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
-export default function LanguageOfLoveScene() {
+export default function LanguageOfLoveScene({ replayNonce = 0 }) {
   const containerRef = useRef(null);
-  const [sentenceCount, setSentenceCount] = useState(0);
-  const [activeStage, setActiveStage] = useState('bud');
-  const [showQuote, setShowQuote] = useState(false);
 
   const timelineRef = useRef({
     elapsed: 0,
-    manualStage: null,
     userInteracted: false,
   });
 
-  const handleStageSelect = useCallback((stageId) => {
-    const found = STAGES.find((s) => s.id === stageId);
-    if (!found) return;
-    timelineRef.current.elapsed = found.startSec;
-    timelineRef.current.manualStage = stageId;
-    setActiveStage(stageId);
-    if (stageId === 'bud') {
-      setSentenceCount(0);
-      setShowQuote(false);
-    } else {
-      setSentenceCount(TOTAL_SENTENCES);
-      setShowQuote(stageId === 'quote');
-    }
-  }, []);
-
-  const handleReplay = useCallback(() => {
+  useEffect(() => {
     timelineRef.current.elapsed = 0;
-    timelineRef.current.manualStage = null;
     timelineRef.current.userInteracted = false;
-    setActiveStage('bud');
-    setSentenceCount(0);
-    setShowQuote(false);
-  }, []);
+  }, [replayNonce]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -650,9 +620,6 @@ export default function LanguageOfLoveScene() {
 
     let rafId = 0;
     let lastTime = performance.now();
-    let lastShownCount = -1;
-    let lastStage = 'bud';
-    let lastQuote = false;
 
     const camTargetPos = new THREE.Vector3();
     const camLookTarget = new THREE.Vector3();
@@ -670,7 +637,7 @@ export default function LanguageOfLoveScene() {
       // 0..4s: bud (converge into bud)
       // 4..7s: stem (stem solidifies, camera glides closer)
       // 7..17.5s: bloom (petals unfurl + cinematic close-up sweep)
-      // 17.5s+: quote (hero 3/4 view + gentle rotation + bottom quote)
+      // 17.5s+: hero 3/4 view + gentle rotation
       const gather = smoothstep(0.1, 3.8, t);
       const stem = smoothstep(3.6, 6.8, t);
       const bloom = smoothstep(6.8, 16.5, t);
@@ -683,31 +650,6 @@ export default function LanguageOfLoveScene() {
       // Gentle auto-rotation once bloom starts
       if (t > 6.5) {
         flowerMesh.rotation.y += dt * 0.09;
-      }
-
-      // Sync React HUD state cleanly without unnecessary re-renders
-      const curCount = t < 3.8
-        ? Math.min(TOTAL_SENTENCES, Math.floor(smoothstep(0.0, 3.8, t) * TOTAL_SENTENCES))
-        : TOTAL_SENTENCES;
-      if (curCount !== lastShownCount) {
-        lastShownCount = curCount;
-        setSentenceCount(curCount);
-      }
-
-      let curStage = 'bud';
-      if (t >= 17.5) curStage = 'quote';
-      else if (t >= 7.0) curStage = 'bloom';
-      else if (t >= 4.0) curStage = 'stem';
-
-      if (curStage !== lastStage) {
-        lastStage = curStage;
-        setActiveStage(curStage);
-      }
-
-      const curQuote = t >= 17.5;
-      if (curQuote !== lastQuote) {
-        lastQuote = curQuote;
-        setShowQuote(curQuote);
       }
 
       // Choreographed camera (yields cleanly if user grabs OrbitControls)
@@ -734,11 +676,11 @@ export default function LanguageOfLoveScene() {
         } else {
           const k = smoothstep(13.5, 17.5, t);
           camTargetPos.set(
-            mix(0.0, 0.0, k),
-            mix(3.1, 3.45, k),
-            mix(2.35, 9.4, k)
+            0.0,
+            mix(3.1, 3.2, k),
+            mix(2.35, 8.8, k)
           );
-          camLookTarget.set(0, mix(0.45, -1.05, k), 0);
+          camLookTarget.set(0, mix(0.45, -0.55, k), 0);
         }
         camera.position.lerp(camTargetPos, Math.min(1, dt * 2.2));
         controls.target.lerp(camLookTarget, Math.min(1, dt * 2.2));
@@ -769,56 +711,6 @@ export default function LanguageOfLoveScene() {
   return (
     <div className="scene-root">
       <div ref={containerRef} className="canvas-mount" />
-
-      {/* Top-left Video 1 HUD Counters */}
-      <div className="lol-hud-top-left" aria-live="polite">
-        <div className="lol-metric">
-          <div className="lol-metric-label">sentences</div>
-          <div className="lol-metric-value">
-            <span className="lol-metric-num">{sentenceCount.toLocaleString()}</span>
-            <span className="lol-metric-total"> / {TOTAL_SENTENCES.toLocaleString()}</span>
-          </div>
-        </div>
-        <div className="lol-metric">
-          <div className="lol-metric-label">languages</div>
-          <div className="lol-metric-value">
-            <span className="lol-metric-num">{LANGUAGES.length}</span>
-            <span className="lol-metric-total"> / {LANGUAGES.length}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom-center Quote */}
-      <div className={`lol-quote ${showQuote ? 'visible' : ''}`}>
-        <p>
-          Love has no language,
-          <br />
-          yet every language knows how to express it.
-        </p>
-      </div>
-
-      {/* Bottom-left Stage Controls */}
-      <div className="lol-stage-bar">
-        {STAGES.map((stage) => (
-          <button
-            key={stage.id}
-            type="button"
-            onClick={() => handleStageSelect(stage.id)}
-            className={`lol-stage-btn ${activeStage === stage.id ? 'active' : ''}`}
-          >
-            <span className="lol-stage-dot">•</span>
-            {stage.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={handleReplay}
-          className="lol-stage-btn lol-replay-btn"
-          title="Replay animation"
-        >
-          ↻ replay
-        </button>
-      </div>
     </div>
   );
 }

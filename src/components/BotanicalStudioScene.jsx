@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { FLOWER_DEFS, POINT_COUNT, LINE_SEGMENTS, getFlowerData } from '../flowers/generators.js';
+import { POINT_COUNT, LINE_SEGMENTS, getFlowerData } from '../flowers/generators.js';
 
 const POINT_VERTEX_SHADER = /* glsl */ `
   attribute vec3 aFromPos;
@@ -202,19 +202,19 @@ function makeBudSeedData(target) {
   return { fromPos, fromCol, fromSize, lineFromPos, lineFromCol };
 }
 
-export default function BotanicalStudioScene() {
+export default function BotanicalStudioScene({ flowerId = 'mixed-bouquet' }) {
   const containerRef = useRef(null);
-  const [selectedId, setSelectedId] = useState('mixed-bouquet');
   const controllerRef = useRef(null);
+  const initialFlowerIdRef = useRef(flowerId);
+  const mountedFlowerRef = useRef(flowerId);
 
-  const selectedDef = FLOWER_DEFS.find((d) => d.id === selectedId) || FLOWER_DEFS[6];
-
-  const handleSelectFlower = useCallback((id) => {
-    setSelectedId(id);
+  useEffect(() => {
+    if (mountedFlowerRef.current === flowerId) return;
+    mountedFlowerRef.current = flowerId;
     if (controllerRef.current) {
-      controllerRef.current.morphTo(id);
+      controllerRef.current.morphTo(flowerId);
     }
-  }, []);
+  }, [flowerId]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -259,7 +259,7 @@ export default function BotanicalStudioScene() {
     controls.addEventListener('start', onControlStart);
     controls.addEventListener('end', onControlEnd);
 
-    const initialData = getFlowerData('mixed-bouquet');
+    const initialData = getFlowerData(initialFlowerIdRef.current);
     const seedBud = makeBudSeedData(initialData);
 
     // Points Geometry
@@ -440,23 +440,6 @@ export default function BotanicalStudioScene() {
   return (
     <div className="scene-root">
       <div ref={containerRef} className="canvas-mount" />
-
-      {/* Top-center tracked uppercase title matching Video 2 */}
-      <div className="studio-header">{selectedDef.header}</div>
-
-      {/* Bottom-center 7-flower pill selector matching Video 2 */}
-      <nav className="studio-pill-bar" aria-label="Flower selector">
-        {FLOWER_DEFS.map((flower) => (
-          <button
-            key={flower.id}
-            type="button"
-            onClick={() => handleSelectFlower(flower.id)}
-            className={`studio-pill ${selectedId === flower.id ? 'active' : ''}`}
-          >
-            {flower.label}
-          </button>
-        ))}
-      </nav>
     </div>
   );
 }
